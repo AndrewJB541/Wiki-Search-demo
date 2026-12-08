@@ -1,0 +1,63 @@
+:root {
+  --bg: #ffffff; --fg: #1f2328; --muted: #656d76; --line: #d8dee4; --accent: #1a5fb4; --hit: #fff3b0;
+  --chip: #f2f4f7; --miss: #b42318; --mark: #fff0a8;
+  --c-bm25: #2f6fde; --c-coverage: #17a398; --c-closeness: #8e5ad8; --c-title: #e08a1e; --c-meaning: #d6457a;
+  --c-importance: #6b7a8f; --c-alias: #2e9e4f; --c-intro: #9aa7b8; --c-exact: #c9a227; --c-multi: #4fb3d9; --c-facts: #b9636b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1216; --fg: #e6e8eb; --muted: #9aa4af; --line: #2b323b; --accent: #7fb2ff; --hit: #5a4a00;
+    --chip: #1b2027; --miss: #ff8a80; --mark: #4a4000;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 820px; margin: 0 auto; padding: 24px 16px 48px; }
+a { color: var(--accent); }
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.brand { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; color: var(--fg); text-decoration: none; }
+form { position: relative; flex: 1 1 360px; display: flex; gap: 8px; }
+input[type=search] { flex: 1; min-width: 0; font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
+input[type=search]:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+button { font: inherit; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--chip); color: var(--fg); cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: default; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 12px 0 4px; }
+.modes { display: flex; gap: 4px; flex-wrap: wrap; }
+.modes button[aria-pressed=true] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.status { color: var(--muted); font-size: 13px; }
+.suggest { position: absolute; top: 42px; left: 0; right: 80px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; z-index: 5; list-style: none; margin: 0; padding: 4px 0; display: none; }
+.suggest li { padding: 6px 12px; cursor: pointer; }
+.suggest li[aria-selected=true], .suggest li:hover { background: var(--chip); }
+.lede { font-size: 16px; margin: 20px 0 8px; }
+.note { color: var(--muted); font-size: 13px; margin: 8px 0; }
+.note a { color: var(--accent); }
+.examples { display: flex; flex-wrap: wrap; gap: 6px; }
+.examples button { font-size: 13px; padding: 5px 10px; border-radius: 999px; }
+.about { margin: 18px 0; color: var(--fg); }
+.about summary { cursor: pointer; color: var(--accent); }
+.about li { margin: 6px 0; }
+.result { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.result a.title { font-size: 17px; text-decoration: none; font-weight: 550; }
+.result a.title:hover { text-decoration: underline; }
+.section { color: var(--muted); font-size: 13px; }
+.snippet { margin: 4px 0; overflow-wrap: anywhere; }
+.snippet b { background: var(--hit); font-weight: 600; border-radius: 2px; }
+.missing { color: var(--muted); font-size: 13px; }
+.missing s { color: var(--miss); }
+.bars { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--chip); max-width: 360px; margin-top: 6px; }
+.bars span { display: block; height: 100%; }
+.why { font-size: 12px; color: var(--muted); margin-top: 4px; display: none; }
+.result:hover .why, .result:focus-within .why { display: block; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+#reader h1 { font-size: 26px; margin: 18px 0 4px; font-weight: 600; }
+#reader h2 { font-size: 18px; margin: 22px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font-weight: 600; }
+#reader p { margin: 8px 0; }
+#reader p.facts { color: var(--muted); font-size: 14px; }
+#reader mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 2px 0; }
+.reader-nav { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 16px; font-size: 14px; }
+footer { color: var(--muted); font-size: 12px; margin-top: 32px; border-top: 1px solid var(--line); }
+@media (max-width: 520px) {
+  .suggest { right: 0; }
+  .bars { max-width: none; }
+}

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wiki Search: offline Wikipedia search in your browser</title>
+<meta name="description" content="A Google-style ranked search over Wikipedia that runs entirely in your browser: SQLite FTS5 over HTTP range requests plus in-browser bge-small embeddings.">
+<link rel="stylesheet" href="css/site.css?v=1">
+</head>
+<body>
+<main>
+  <header>
+    <a class="brand" href="./">Wiki Search</a>
+    <form id="f" role="search" autocomplete="off">
+      <input id="q" type="search" placeholder="Search Wikipedia" aria-label="Search" aria-autocomplete="list" aria-controls="sug" disabled>
+      <button id="go" disabled>Search</button>
+      <ul id="sug" class="suggest" role="listbox"></ul>
+    </form>
+  </header>
+  <div class="bar">
+    <div class="modes" role="group" aria-label="Search mode">
+      <button data-mode="hybrid" aria-pressed="true">Hybrid</button>
+      <button data-mode="keywords" aria-pressed="false">Keywords</button>
+      <button data-mode="meaning" aria-pressed="false">Meaning</button>
+    </div>
+    <span id="status" class="status">Loading the index…</span>
+  </div>
+
+  <section id="home">
+    <p class="lede">A ranked search engine for Wikipedia that runs <b>entirely in your browser</b>. No server: the
+      keyword index is a SQLite database read in small pieces straight from GitHub Pages, and the meaning model runs
+      on your device.</p>
+    <p class="note">Try:</p>
+    <div id="examples" class="examples"></div>
+    <details class="about">
+      <summary>How it works</summary>
+      <ul>
+        <li><b>Keyword ranking</b> like a web search engine: BM25 relevance, how many of your words match (rare
+          words count more), how close together they are, title matches, and article importance (links from
+          other articles). The score bars under each result show the mix.</li>
+        <li><b>Meaning search</b>: the <code>bge-small-en-v1.5</code> model turns your query into a vector in the
+          browser and compares it with precomputed vectors for every article's introduction, so
+          “drink that keeps you awake” finds <i>Caffeine</i>.</li>
+        <li><b>Operators</b>: <code>"exact phrase"</code>, <code>-exclude</code>, <code>prefix*</code>,
+          <code>title:word</code>. Misspellings get a “Did you mean”.</li>
+        <li><b>Under the hood</b>: SQLite FTS5 compiled to WebAssembly reads the index over HTTP range requests
+          (sql.js-httpvfs), so each search downloads only the pages it needs.</li>
+        <li>This demo holds a slice of the most-linked articles. The full engine indexes all of English Wikipedia
+          offline on a laptop.</li>
+      </ul>
+    </details>
+  </section>
+
+  <div id="notes"></div>
+  <div id="results"></div>
+  <article id="reader" hidden></article>
+  <div id="legend" class="legend"></div>
+
+  <footer>
+    <p id="foot"></p>
+    <p>Text from <a href="https://en.wikipedia.org/">Wikipedia</a>
+      (<span id="snapshot">2026</span> snapshot via <a href="https://kiwix.org/">Kiwix</a>), licensed
+      <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>; extracted, cleaned and split into
+      passages (see <a href="DATA-LICENSE.md">DATA-LICENSE</a>). Search code
+      <a href="https://github.com/AndrewJB541/Wiki-Search-demo">on GitHub</a>, MIT licence.</p>
+  </footer>
+</main>
+<script src="vendor/sql.js-httpvfs/index.js?v=1"></script>
+<script type="module" src="js/app.js?v=1"></script>
+</body>
+</html>

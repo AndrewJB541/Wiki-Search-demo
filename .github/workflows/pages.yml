@@ -1,0 +1,42 @@
+name: Deploy to GitHub Pages
+
+# The search index is too big for git, so it lives in a GitHub Release (see data-release.txt) and is added here.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the search index
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(cat data-release.txt)
+          gh release download "$tag" --pattern 'site-data.tar.gz' --dir "$RUNNER_TEMP"
+          mkdir -p _site/data
+          tar -xzf "$RUNNER_TEMP/site-data.tar.gz" -C _site/data
+          du -sh _site/data
+      - name: Assemble the site
+        run: cp -r index.html css js vendor LICENSE DATA-LICENSE.md README.md _site/ && touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
