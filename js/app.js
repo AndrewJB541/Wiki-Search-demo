@@ -10,11 +10,12 @@ const LABELS = {
   importance: "importance", alias: "title/alias match", intro: "introduction", exact: "exact word form",
   multi: "several strong passages", facts: "infobox facts",
 };
-const EXAMPLES = ["drink that keeps you awake", "\"general relativity\"", "einstien relativty", "jaguar -car",
-  "who painted the mona lisa", "C++", "title:paris", "photosynth*"];
+const EXAMPLES = ["animal that changes color to hide", "who invented the telephone", "einstien relativty", "jaguar -car",
+  "\"general relativity\"", "the study of earthquakes", "C++", "title:paris"];
 const base = new URL(".", document.baseURI);
 const $ = s => document.querySelector(s);
 let engine, worker, meaning, manifest, mode = "hybrid", lastQuery = "", sugTimer = null, sugIndex = -1;
+let meaningStarted = false;
 
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -113,6 +114,7 @@ async function go(q, correct = true) {
   $("#results").replaceChildren(el("p", { class: "note" }, "Searching…"));
   try {
     const res = await engine.search(q, { k: 10, mode, correct });
+    startMeaning();
     if (q !== lastQuery) return;
     render(res);
     const t = res.timing;
@@ -181,6 +183,21 @@ async function suggest() {
   sugIndex = -1;
 }
 
+// the model (~34 MB) and vectors would otherwise compete with the first search for bandwidth
+function startMeaning() {
+  if (meaningStarted) return;
+  meaningStarted = true;
+  loadMeaning();
+}
+
+// read the pages every search touches (schema, FTS structure, B-tree tops) while the visitor is still typing
+async function warmUp() {
+  await engine.dfMany(["the", "world"]);
+  await engine.fts('"world"');
+  await engine.q("SELECT article FROM aliases WHERE norm = ?", ["world"]);
+  await engine.stemmer.terms(["warming"]);
+}
+
 async function loadMeaning() {
   meaningStatus("Meaning model loading…");
   try {
@@ -222,7 +239,8 @@ async function start() {
   const { articles, passages } = manifest.info;
   setStatus(`${articles.toLocaleString()} articles, ${passages.toLocaleString()} passages · nothing downloaded until you search`);
   $("#q").focus();
-  loadMeaning();
+  meaningStatus("Meaning model loads after your first search");
+  warmUp().catch(e => console.warn("warm-up", e)).finally(() => setTimeout(startMeaning, 4000));
   const params = new URLSearchParams(location.search);
   if (params.get("mode")) setMode(params.get("mode"));
   if (params.get("q") && !location.hash) go(params.get("q"));

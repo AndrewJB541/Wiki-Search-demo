@@ -5,9 +5,25 @@
 A Google-style ranked search engine over Wikipedia that runs **entirely in your browser**. There is no server: GitHub
 Pages serves static files and your browser does the searching.
 
-This is the public showcase of a private project, an offline search engine for all of English Wikipedia (about 7
-million articles) that runs on a laptop. The demo carries a slice of the most-linked articles and the same ranking
-code, ported from Python to JavaScript.
+This is the public showcase of a private project, an offline search engine for all of English Wikipedia (7.2 million
+articles, 43 million passages) that runs on a laptop. The demo carries the **50,000 most-linked articles** (first five
+passages each, about 330 MB of static files) and the same ranking code, ported from Python to JavaScript.
+
+## How well it ranks
+
+Measured in the browser on the 1,085 test queries whose answer is in the demo's slice. "First" is the share where the
+right article is result #1; MRR is the mean of 1/rank of the right article within the top 10.
+
+| Mode | Hand-written queries (123): first / top 10 / MRR | Natural Questions (962): first / top 10 / MRR |
+|---|---|---|
+| Keywords only | 75.6% / 92.7% / 0.818 | 47.0% / 66.3% / 0.541 |
+| **Hybrid** (default) | **87.0% / 97.6% / 0.908** | **65.3% / 87.9% / 0.733** |
+
+The hand-written queries mix navigational lookups, questions, phrases, acronyms, misspellings, accents, symbols
+(C++, AT&T) and operator queries. Natural Questions are real Google queries with Wikipedia answers (KILT dev set).
+
+The JavaScript port is checked against the Python engine: with the Python candidate limits it returns identical top 5
+lists for all 300 parity queries.
 
 ## What it does
 
@@ -21,8 +37,8 @@ code, ported from Python to JavaScript.
   Each result shows **why** it ranked: a coloured bar per signal, plus a "Missing:" line for words it didn't
   contain.
 - **Meaning search.** `bge-small-en-v1.5` runs in the browser and embeds your query. The page compares it with
-  precomputed vectors for every article's introduction, so *"drink that keeps you awake"* finds Caffeine with none
-  of those words in common.
+  precomputed vectors for every article's introduction, so *"animal that changes color to hide"* finds Camouflage,
+  a word the query never uses.
 - **Operators:** `"exact phrase"`, `-exclude`, `prefix*`, `title:word`.
 - **Fixes:** "Did you mean" and automatic correction of misspellings.
 - **A reader** that opens the matching passage in context.
@@ -49,6 +65,7 @@ so the browser and the index always agree.
 Design notes from building it:
 - The in-browser SQLite reads one page at a time. At about 40 ms per request, fetching 160 scattered passages
   through it took 10 s. Moving passage text into separately fetched files brought a first search to about 2 s.
+  On the live site a typical search takes 0.4–2 s on first use, and repeats take milliseconds.
 - Chrome queues concurrent requests to the same URL behind its cache entry, so the parallel fetches bypass the
   browser cache and the page keeps its own.
 - Passage numbers are consecutive within an article. A small table of each article's first passage number lets the

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wiki Search: offline Wikipedia search in your browser</title>
 <meta name="description" content="A Google-style ranked search over Wikipedia that runs entirely in your browser: SQLite FTS5 over HTTP range requests plus in-browser bge-small embeddings.">
-<link rel="stylesheet" href="css/site.css?v=1">
+<link rel="stylesheet" href="css/site.css?v=2">
 </head>
 <body>
 <main>
@@ -40,7 +40,7 @@
           other articles). The score bars under each result show the mix.</li>
         <li><b>Meaning search</b>: the <code>bge-small-en-v1.5</code> model turns your query into a vector in the
           browser and compares it with precomputed vectors for every article's introduction, so
-          “drink that keeps you awake” finds <i>Caffeine</i>.</li>
+          “animal that changes color to hide” finds <i>Camouflage</i>.</li>
         <li><b>Operators</b>: <code>"exact phrase"</code>, <code>-exclude</code>, <code>prefix*</code>,
           <code>title:word</code>. Misspellings get a “Did you mean”.</li>
         <li><b>Under the hood</b>: SQLite FTS5 compiled to WebAssembly reads the index over HTTP range requests
@@ -65,7 +65,7 @@
       <a href="https://github.com/AndrewJB541/Wiki-Search-demo">on GitHub</a>, MIT licence.</p>
   </footer>
 </main>
-<script src="vendor/sql.js-httpvfs/index.js?v=1"></script>
-<script type="module" src="js/app.js?v=1"></script>
+<script src="vendor/sql.js-httpvfs/index.js?v=2"></script>
+<script type="module" src="js/app.js?v=2"></script>
 </body>
 </html>
