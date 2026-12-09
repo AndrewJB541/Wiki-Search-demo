@@ -1,4 +1,5 @@
 // Port of wikisearch/score.py: the ranking signals, the phrase and exclusion filters, and snippets.
+import { designation } from "./query.js";
 import { bareTitle, foldWord, tokens } from "./text.js";
 
 const K1 = 1.2, B = 0.75;
@@ -37,6 +38,8 @@ export class Scorer {
     this.prefixes = q.words.filter(w => w.prefix).map(w => w.term);
     this.highlight = new Set(this.keys);
     this.exactWords = q.words.filter(w => !w.optional && !w.prefix).map(w => [w, foldWord(w.surface)]);
+    // "80606b" in the query should also match the two tokens "80606 b"
+    this.designations = new Map(q.words.filter(w => designation(w.surface)).map(w => [w.term, designation(w.surface)]));
     this.titles = new Map();
     this.sections = new Map();
   }
@@ -56,12 +59,24 @@ export class Scorer {
       i += full.length;
       const bareTerms = terms.slice(i, i + bare.length);
       i += bare.length;
-      this.titles.set(t, { set: new Set(fullTerms), seq: fullTerms, bare: bareTerms, words: new Set(full.map(foldWord)) });
+      const set = new Set(fullTerms);
+      for (const [, term] of this.joined(fullTerms)) set.add(term);
+      this.titles.set(t, { set, seq: fullTerms, bare: bareTerms, words: new Set(full.map(foldWord)) });
     });
     sections.forEach((s, j) => {
       this.sections.set(s, new Set(terms.slice(i, i + secParts[j].length)));
       i += secParts[j].length;
     });
+  }
+
+  // [position, query term] for each split designation, e.g. "1214", "b" -> "1214b"
+  joined(terms) {
+    const out = [];
+    if (!this.designations.size) return out;
+    for (let i = 0; i + 1 < terms.length; i++) {
+      for (const [term, [num, letter]] of this.designations) if (terms[i] === num && terms[i + 1] === letter) out.push([i, term]);
+    }
+    return out;
   }
 
   match(term) {
@@ -78,6 +93,7 @@ export class Scorer {
       const k = this.match(term);
       if (k !== null) (pos.get(k) || pos.set(k, []).get(k)).push(i);
     });
+    for (const [i, term] of this.joined(p.terms)) (pos.get(term) || pos.set(term, []).get(term)).push(i);
     const present = new Set(pos.keys());
     for (const src of [t.set, sectionTerms, introTerms || []]) {
       for (const term of src) {
@@ -138,11 +154,14 @@ export class Scorer {
   }
 
   phraseOk(terms, phrase) {
-    const seq = phrase.map(w => w.term), n = seq.length;
-    for (let i = 0; i + n <= terms.length; i++) {
-      let ok = true;
-      for (let j = 0; j < n && ok; j++) ok = terms[i + j] === seq[j];
-      if (ok) return true;
+    const seq = phrase.map(w => w.term);
+    const split = phrase.flatMap(w => this.designations.get(w.term) || [w.term]);
+    for (const s of split.length !== seq.length ? [seq, split] : [seq]) {
+      for (let i = 0; i + s.length <= terms.length; i++) {
+        let ok = true;
+        for (let j = 0; j < s.length && ok; j++) ok = terms[i + j] === s[j];
+        if (ok) return true;
+      }
     }
     return false;
   }

@@ -9,6 +9,12 @@ about into onto over under after before between during many much some any all mo
 const COMMON_DF = 0.2;
 const MIN_PREFIX = 3;
 
+// planet designations are written both ways: "GJ 1214 b" in Wikipedia titles, "GJ 1214b" in papers and rules
+const DESIGNATION = /^(\d+)([A-Za-z])$/;
+export function designation(surface) {
+  const m = DESIGNATION.exec(surface);
+  return m ? [m[1], m[2].toLowerCase()] : null;
+}
 const CONTRACTION = /(?<=[\p{L}\p{N}_])['’](?:s|t|d|ll|re|ve|m)$/iu;
 const PIECE = /(-?)(title:)?(?:"([^"]*)"?|(\S+))/giu;
 
@@ -79,17 +85,23 @@ export async function analyze(q, stemmer, dfMany, nPassages) {
 
 const quote = s => '"' + s.replace(/"/g, '""') + '"';
 
+function part(ws, prefix = false, title = false) {
+  let p = quote(ws.map(fts).join(" "));
+  if (prefix) {
+    p += " *";
+  } else if (!title && ws.some(w => designation(w.surface))) {
+    const split = ws.map(w => (designation(w.surface) || [fts(w)]).join(" ")).join(" ");
+    p = `(${p} OR ${quote(split)})`;
+  }
+  return title ? `title : ${p}` : p;
+}
+
 export function ftsExpr(q, drop = null) {
   const parts = [];
   for (const w of required(q)) {
-    if (w === drop) continue;
-    const p = quote(fts(w)) + (w.prefix ? " *" : "");
-    parts.push(w.title ? `title : ${p}` : p);
+    if (w !== drop) parts.push(part([w], w.prefix, w.title));
   }
-  for (const ws of q.phrases) {
-    const p = quote(ws.map(fts).join(" "));
-    parts.push(ws[0].title ? `title : ${p}` : p);
-  }
+  for (const ws of q.phrases) parts.push(part(ws, false, ws[0].title));
   if (!parts.length) return null;
   let e = parts.join(" AND ");
   for (const ws of q.exclude) e = `(${e}) NOT ${quote(ws.map(fts).join(" "))}`;

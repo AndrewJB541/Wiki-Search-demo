@@ -95,6 +95,9 @@ export class Engine {
     const spans = new Map();
     const put = (norm, v) => { if (norm && v > (spans.get(norm) || 0)) spans.set(norm, v); };
     put(q.norm, 1);
+    // titles write designations both ways too: "HD 80606 b" but "WASP-17b"
+    put(q.norm.replace(/(\d)([a-z])\b/g, "$1 $2"), 1);
+    put(q.norm.replace(/\b(\d+) ([a-z])\b/g, "$1$2"), 1);
     const content = fold(q.words.filter(w => !w.optional).map(w => w.surface).join(" "));
     if (content && content !== q.norm) put(content, 0.5);
     const n = words.length;
