@@ -3,69 +3,70 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wiki Search: offline Wikipedia search in your browser</title>
-<meta name="description" content="A Google-style ranked search over Wikipedia that runs entirely in your browser: SQLite FTS5 over HTTP range requests plus in-browser bge-small embeddings.">
-<link rel="stylesheet" href="css/site.css?v=2">
+<title>Wiki Search</title>
+<meta name="description" content="Ranked search over 50,000 Wikipedia articles, running in the browser: SQLite FTS5 over HTTP range requests and an on-device embedding model.">
+<meta property="og:title" content="Wiki Search">
+<meta property="og:description" content="Ranked search over 50,000 Wikipedia articles, running in the browser.">
+<meta property="og:type" content="website">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23202122'/%3E%3Ctext x='16' y='23.5' font-family='Georgia,serif' font-size='21' text-anchor='middle' fill='%23fff'%3EW%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/site.css?v=3">
 </head>
-<body>
-<main>
-  <header>
-    <a class="brand" href="./">Wiki Search</a>
-    <form id="f" role="search" autocomplete="off">
-      <input id="q" type="search" placeholder="Search Wikipedia" aria-label="Search" aria-autocomplete="list" aria-controls="sug" disabled>
-      <button id="go" disabled>Search</button>
-      <ul id="sug" class="suggest" role="listbox"></ul>
-    </form>
-  </header>
-  <div class="bar">
-    <div class="modes" role="group" aria-label="Search mode">
-      <button data-mode="hybrid" aria-pressed="true">Hybrid</button>
-      <button data-mode="keywords" aria-pressed="false">Keywords</button>
-      <button data-mode="meaning" aria-pressed="false">Meaning</button>
-    </div>
-    <span id="status" class="status">Loading the index…</span>
-  </div>
+<body class="is-home">
+<header class="top">
+  <a class="mark" href="./">Wiki Search <span class="mark-tag">demo</span></a>
+  <form id="f" class="search" role="search" autocomplete="off">
+    <svg class="search-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.75" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 13l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <input id="q" type="search" placeholder="Loading the index…" aria-label="Search Wikipedia" aria-autocomplete="list" aria-controls="sug" disabled>
+    <ul id="sug" class="suggest" role="listbox" hidden></ul>
+  </form>
+  <nav class="tabs" aria-label="Ranking">
+    <button type="button" data-mode="hybrid" aria-pressed="true">Hybrid</button>
+    <button type="button" data-mode="keywords" aria-pressed="false">Keywords</button>
+    <button type="button" data-mode="meaning" aria-pressed="false" disabled>Meaning<span id="meaning-state" class="tab-state"></span></button>
+  </nav>
+</header>
 
-  <section id="home">
-    <p class="lede">A ranked search engine for Wikipedia that runs <b>entirely in your browser</b>. No server: the
-      keyword index is a SQLite database read in small pieces straight from GitHub Pages, and the meaning model runs
-      on your device.</p>
-    <p class="note">Try:</p>
-    <div id="examples" class="examples"></div>
-    <details class="about">
-      <summary>How it works</summary>
-      <ul>
-        <li><b>Keyword ranking</b> like a web search engine: BM25 relevance, how many of your words match (rare
-          words count more), how close together they are, title matches, and article importance (links from
-          other articles). The score bars under each result show the mix.</li>
-        <li><b>Meaning search</b>: the <code>bge-small-en-v1.5</code> model turns your query into a vector in the
-          browser and compares it with precomputed vectors for every article's introduction, so
-          “animal that changes color to hide” finds <i>Camouflage</i>.</li>
-        <li><b>Operators</b>: <code>"exact phrase"</code>, <code>-exclude</code>, <code>prefix*</code>,
-          <code>title:word</code>. Misspellings get a “Did you mean”.</li>
-        <li><b>Under the hood</b>: SQLite FTS5 compiled to WebAssembly reads the index over HTTP range requests
-          (sql.js-httpvfs), so each search downloads only the pages it needs.</li>
-        <li>This demo holds a slice of the most-linked articles. The full engine indexes all of English Wikipedia
-          offline on a laptop.</li>
-      </ul>
-    </details>
+<main>
+  <section id="home" class="home">
+    <p class="lede" id="lede">Ranked search over the 50,000 most-linked English Wikipedia articles. The index is read
+      from static files a few kilobytes at a time and every result is scored on your device.</p>
+    <p class="try"><span class="try-label">Try</span> <span id="examples"></span></p>
+
+    <div class="about">
+      <h2>About</h2>
+      <p>A public slice of an offline search engine for all of English Wikipedia (7.2 million articles,
+        43 million passages). The demo keeps the opening five passages of each article it holds.</p>
+      <p>Keyword ranking combines BM25 with how many of the query's words a passage contains, how close together
+        they sit, matches in the title or a redirect, and how many articles link to the page. Hybrid adds a meaning
+        score from <a href="https://huggingface.co/BAAI/bge-small-en-v1.5">bge-small-en-v1.5</a>, which runs locally.
+        Open <i>Why this result</i> under any hit to see its score.</p>
+      <p>SQLite with FTS5, compiled to WebAssembly, queries the index through HTTP range requests. Passage text is
+        fetched in parallel and inflated in the browser.</p>
+      <table class="figures">
+        <caption>Right article ranked first, hybrid mode</caption>
+        <tbody>
+          <tr><th scope="row">Hand-written queries</th><td>87%</td><td class="n">123 queries</td></tr>
+          <tr><th scope="row">Natural Questions</th><td>65%</td><td class="n">962 questions</td></tr>
+        </tbody>
+      </table>
+      <p class="syntax"><code>"exact phrase"</code> <code>-exclude</code> <code>prefix*</code> <code>title:word</code></p>
+    </div>
   </section>
 
-  <div id="notes"></div>
-  <div id="results"></div>
-  <article id="reader" hidden></article>
-  <div id="legend" class="legend"></div>
-
-  <footer>
-    <p id="foot"></p>
-    <p>Text from <a href="https://en.wikipedia.org/">Wikipedia</a>
-      (<span id="snapshot">2026</span> snapshot via <a href="https://kiwix.org/">Kiwix</a>), licensed
-      <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>; extracted, cleaned and split into
-      passages (see <a href="DATA-LICENSE.md">DATA-LICENSE</a>). Search code
-      <a href="https://github.com/AndrewJB541/Wiki-Search-demo">on GitHub</a>, MIT licence.</p>
-  </footer>
+  <p id="status" class="status" aria-live="polite"></p>
+  <div id="notes" class="notes"></div>
+  <ol id="results" class="results" hidden></ol>
+  <article id="reader" class="reader" hidden></article>
 </main>
-<script src="vendor/sql.js-httpvfs/index.js?v=2"></script>
-<script type="module" src="js/app.js?v=2"></script>
+
+<footer class="foot">
+  Text from <a href="https://en.wikipedia.org/">Wikipedia</a>, <span id="snapshot">August 2026</span> snapshot,
+  <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>
+  (<a href="DATA-LICENSE.md">changes</a>).
+  Code on <a href="https://github.com/AndrewJB541/Wiki-Search-demo">GitHub</a>, MIT.
+</footer>
+<script src="vendor/sql.js-httpvfs/index.js?v=3"></script>
+<script type="module" src="js/app.js?v=3"></script>
 </body>
 </html>

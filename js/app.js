@@ -6,12 +6,13 @@ import { fold } from "./text.js";
 import { TextStore } from "./textstore.js";
 
 const LABELS = {
-  bm25: "BM25 relevance", coverage: "coverage", closeness: "closeness", title: "title", meaning: "meaning",
-  importance: "importance", alias: "title/alias match", intro: "introduction", exact: "exact word form",
-  multi: "several strong passages", facts: "infobox facts",
+  bm25: "Term relevance (BM25)", coverage: "Query words present", closeness: "Words close together",
+  title: "Words in the title", meaning: "Meaning similarity", importance: "Links to the article",
+  alias: "Title or redirect match", intro: "From the introduction", exact: "Exact word forms",
+  multi: "Several matching passages", facts: "Infobox facts",
 };
-const EXAMPLES = ["animal that changes color to hide", "who invented the telephone", "einstien relativty", "jaguar -car",
-  "\"general relativity\"", "the study of earthquakes", "C++", "title:paris"];
+const EXAMPLES = ["animal that changes color to hide", "who invented the telephone", "einstien relativty",
+  "jaguar -car", "\"general relativity\"", "C++"];
 const base = new URL(".", document.baseURI);
 const $ = s => document.querySelector(s);
 let engine, worker, meaning, manifest, mode = "hybrid", lastQuery = "", sugTimer = null, sugIndex = -1;
@@ -29,78 +30,91 @@ function el(tag, attrs = {}, ...kids) {
   return e;
 }
 
+// removed pronunciations leave "( ; born" and "()" behind
+const tidy = t => t.replace(/\(\s*[;,]\s*/g, "(").replace(/\s*\(\s*\)/g, "");
 const wikiUrl = path => "https://en.wikipedia.org/wiki/" + encodeURIComponent(path).replace(/%2F/g, "/");
 const mb = n => (n / 1e6).toFixed(n < 1e7 ? 1 : 0);
+const searchLink = (text, q, correct = true) =>
+  el("a", { href: `?q=${encodeURIComponent(q)}`, onclick: e => { e.preventDefault(); go(q, correct); } }, text);
 
-async function stats() {
+async function fetched() {
   let index = 0;
   try {
     index = (await worker.worker.getStats())?.totalFetchedBytes || 0;
-  } catch { /* stats are cosmetic */ }
-  const total = manifest.index_bytes + manifest.text_bytes;
-  return `downloaded ${mb(index + engine.text.fetched)} MB of ${mb(total)} MB`;
-}
-
-function setStatus(text) {
-  $("#status").textContent = text;
+  } catch { /* the figure is informational */ }
+  return `${mb(index + engine.text.fetched)} of ${mb(manifest.index_bytes + manifest.text_bytes)} MB fetched`;
 }
 
 function setMode(m) {
   mode = m;
-  document.querySelectorAll(".modes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
 }
 
-function meaningStatus(text) {
-  const btn = document.querySelector('.modes button[data-mode="meaning"]');
-  btn.disabled = !meaning?.ready;
-  btn.title = text;
-}
-
-function legend() {
-  $("#legend").replaceChildren(...SIGNALS.concat(BONUSES).map(s =>
-    el("span", {}, el("i", { style: `background:var(--c-${s})` }), LABELS[s])));
+function meaningState(text, ready = false) {
+  $('.tabs button[data-mode="meaning"]').disabled = !ready;
+  $("#meaning-state").textContent = text;
 }
 
 function showView(view) {
+  document.body.classList.toggle("is-home", view === "home");
+  document.body.classList.toggle("is-serp", view !== "home");
   $("#home").hidden = view !== "home";
   $("#results").hidden = view !== "results";
   $("#notes").hidden = view !== "results";
-  $("#legend").hidden = view !== "results";
+  $("#status").hidden = view === "reader";
   $("#reader").hidden = view !== "reader";
+}
+
+function ledger(r) {
+  const rows = SIGNALS.concat(BONUSES).map(s => [s, r.bars[s]]).filter(([, v]) => Math.abs(v) > 5e-4)
+    .sort((a, b) => b[1] - a[1]);
+  const max = Math.max(...rows.map(([, v]) => Math.abs(v)), 1e-9);
+  const fmt = v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(3);
+  return el("table", { class: "ledger", hidden: "" },
+    el("tbody", {}, ...rows.map(([s, v]) => el("tr", { class: v < 0 ? "neg" : "" },
+      el("th", { scope: "row" }, LABELS[s]),
+      el("td", { class: "bar" }, el("span", { style: `width:${(100 * Math.abs(v) / max).toFixed(1)}%` })),
+      el("td", { class: "val" }, fmt(v))))),
+    el("tfoot", {}, el("tr", {}, el("th", { scope: "row" }, "Score"), el("td", {}), el("td", { class: "val" }, r.score.toFixed(3)))));
 }
 
 function render(res) {
   const notes = $("#notes"), out = $("#results");
   notes.replaceChildren();
-  out.replaceChildren();
   if (res.corrected_from) {
-    notes.append(el("p", { class: "note" }, "Showing results for ", el("b", {}, res.query), ". Search instead for ",
-      el("a", { href: "#", onclick: e => { e.preventDefault(); go(res.corrected_from, false); } }, res.corrected_from)));
+    notes.append(el("p", {}, "Showing results for ", el("b", {}, res.query), "."),
+      el("p", { class: "soft" }, "Search instead for ", searchLink(res.corrected_from, res.corrected_from, false)));
   } else if (res.did_you_mean) {
-    notes.append(el("p", { class: "note" }, "Did you mean ",
-      el("a", { href: "#", onclick: e => { e.preventDefault(); go(res.did_you_mean); } }, res.did_you_mean), "?"));
+    notes.append(el("p", {}, "Did you mean ", searchLink(el("b", {}, res.did_you_mean), res.did_you_mean), "?"));
   }
   if (mode !== "keywords" && res.mode === "keywords") {
-    notes.append(el("p", { class: "note" }, "The meaning model is still loading, so these are keyword results; they will refresh when it's ready."));
+    notes.append(el("p", { class: "soft" }, "Keyword results while the meaning model loads; this list will update."));
   }
-  if (!res.results.length) out.append(el("p", { class: "note" }, "No results in this demo's slice of Wikipedia."));
-  for (const r of res.results) {
-    const snip = el("div", { class: "snippet" });
+  const items = res.results.map((r, i) => {
+    const snip = el("p", { class: "snippet" });
     for (const [t, hit] of r.snippet) snip.append(hit ? el("b", {}, t) : document.createTextNode(t));
-    const parts = SIGNALS.concat(BONUSES).filter(s => r.bars[s] > 0);
-    const sum = parts.reduce((a, s) => a + r.bars[s], 0) || 1;
-    const bars = el("div", { class: "bars", role: "img", "aria-label": "score breakdown" },
-      ...parts.map(s => el("span", { style: `width:${100 * r.bars[s] / sum}%;background:var(--c-${s})`, title: `${LABELS[s]} ${r.bars[s].toFixed(3)}` })));
-    const why = el("div", { class: "why" }, `score ${r.score.toFixed(3)} = ` +
-      SIGNALS.concat(BONUSES).filter(s => Math.abs(r.bars[s]) > 1e-4).map(s => `${LABELS[s]} ${r.bars[s].toFixed(3)}`).join(" + "));
-    out.append(el("div", { class: "result" },
-      el("a", { class: "title", href: `#/article/${r.article}/${r.passage}` }, r.title),
-      r.section ? el("div", { class: "section" }, `${r.title} › ${r.section}`) : null,
+    const table = ledger(r);
+    const toggle = el("button", { type: "button", class: "why-toggle", "aria-expanded": "false" }, "Why this result");
+    toggle.addEventListener("click", () => {
+      const open = toggle.getAttribute("aria-expanded") !== "true";
+      toggle.setAttribute("aria-expanded", String(open));
+      table.hidden = !open;
+    });
+    return el("li", { class: "hit" },
+      el("h3", {}, el("a", { href: `#/article/${r.article}/${r.passage}` }, r.title)),
+      r.section ? el("div", { class: "sec" }, "§ " + r.section) : null,
       snip,
-      r.missing.length ? el("div", { class: "missing" }, "Missing: ", ...r.missing.flatMap((m, i) => [i ? " " : "", el("s", {}, m)])) : null,
-      bars, why));
+      el("div", { class: "meta" },
+        r.missing.length ? el("span", { class: "missing" }, "Missing: ",
+          ...r.missing.flatMap((m, j) => [j ? ", " : "", el("s", {}, m)])) : null,
+        toggle),
+      table);
+  });
+  out.replaceChildren(...items);
+  if (!items.length) {
+    out.append(el("li", { class: "empty" }, "No matching articles. The demo holds the 50,000 most-linked articles; " +
+      "the full engine covers all 7.2 million."));
   }
-  legend();
 }
 
 async function go(q, correct = true) {
@@ -109,77 +123,95 @@ async function go(q, correct = true) {
   lastQuery = q;
   $("#q").value = q;
   hideSug();
-  history.replaceState(null, "", `?q=${encodeURIComponent(q)}&mode=${mode}`);
+  if (location.hash) history.pushState(null, "", `?q=${encodeURIComponent(q)}&mode=${mode}`);
+  else history.replaceState(null, "", `?q=${encodeURIComponent(q)}&mode=${mode}`);
   showView("results");
-  $("#results").replaceChildren(el("p", { class: "note" }, "Searching…"));
+  $("#status").textContent = "Searching…";
   try {
     const res = await engine.search(q, { k: 10, mode, correct });
     startMeaning();
     if (q !== lastQuery) return;
     render(res);
-    const t = res.timing;
-    setStatus(`${res.results.length} results from ${res.candidates} passages in ${(t.total / 1000).toFixed(2)} s · ${await stats()}`);
+    const n = res.results.length;
+    $("#status").textContent = `${n} result${n === 1 ? "" : "s"} · ${(res.timing.total / 1000).toFixed(2)} s · ${await fetched()}`;
+    window.scrollTo(0, 0);
   } catch (e) {
     console.error(e);
-    $("#results").replaceChildren(el("p", { class: "note" }, "Search failed: " + e.message));
+    $("#status").textContent = "Search failed: " + e.message;
   }
+}
+
+// infobox passages are "Label: value." sentences; lay them out as a table when they parse cleanly
+function infobox(text) {
+  const rows = text.split(/\.\s+(?=[A-Z][\w ,()'’/-]{0,40}:\s)/).map(r => {
+    const i = r.indexOf(": ");
+    return i > 0 ? [r.slice(0, i), r.slice(i + 2).replace(/\.$/, "")] : null;
+  });
+  if (rows.length < 2 || rows.some(r => !r)) return null;
+  return el("table", { class: "infobox" }, el("tbody", {},
+    ...rows.map(([k, v]) => el("tr", {}, el("th", { scope: "row" }, k), el("td", {}, v)))));
 }
 
 async function openArticle(id, passage) {
   showView("reader");
   const box = $("#reader");
-  box.replaceChildren(el("p", { class: "note" }, "Loading…"));
   if (!(id >= 0 && id < engine.titles.length)) {
-    box.replaceChildren(el("p", { class: "note" }, "Article not found."));
+    box.replaceChildren(el("p", {}, "Article not found."));
     return;
   }
-  const a = { title: engine.titles[id], path: engine.paths[id] };
+  box.replaceChildren(el("p", { class: "from" }, "Loading…"));
+  const title = engine.titles[id], wiki = wikiUrl(engine.paths[id]);
   const ps = await engine.passagesOf(id);
+  const facts = ps.filter(p => p.kind === 1).map(p => infobox(p.text)).find(Boolean);
   const nodes = [
-    el("div", { class: "reader-nav" },
-      el("a", { href: "#", onclick: e => { e.preventDefault(); history.back(); } }, "← Back to results"),
-      el("a", { href: wikiUrl(a.path), target: "_blank", rel: "noopener" }, "Read the full article on Wikipedia ↗")),
-    el("h1", {}, a.title),
+    el("nav", { class: "reader-nav" },
+      lastQuery ? searchLink("← Results", lastQuery) : el("a", { href: "./" }, "← Search"),
+      el("a", { href: wiki, rel: "noopener" }, "Open on Wikipedia")),
+    el("h1", {}, title),
+    el("p", { class: "from" }, "From Wikipedia, the opening of the article"),
+    facts,
   ];
   let section = null, target = null;
   for (const p of ps) {
-    if (p.kind === 0 && p.section !== section) {
+    if (p.kind === 1) {
+      if (facts) continue;
+      nodes.push(el("h2", {}, "Facts"));
+    } else if (p.section !== section) {
       section = p.section;
-      if (section) nodes.push(el("h2", {}, section));
+      if (section) nodes.push(el("h2", {}, section.split(" › ").pop()));
     }
-    if (p.kind === 1) nodes.push(el("h2", {}, "Facts"));
-    const para = el("p", { class: p.kind === 1 ? "facts" : "" }, p.id === passage ? el("mark", {}, p.text) : p.text);
+    const para = el("p", { class: p.id === passage ? "target" : "" }, tidy(p.text));
     if (p.id === passage) target = para;
     nodes.push(para);
   }
-  nodes.push(el("p", { class: "note" }, "This demo keeps the opening of each article. ",
-    el("a", { href: wikiUrl(a.path), target: "_blank", rel: "noopener" }, "Continue on Wikipedia ↗")));
+  nodes.push(el("p", { class: "end" }, "The demo keeps the first five passages of each article. ",
+    el("a", { href: wiki, rel: "noopener" }, "Continue reading on Wikipedia"), "."));
   box.replaceChildren(...nodes);
-  (target || box).scrollIntoView({ block: target ? "center" : "start" });
+  if (target && target !== box.querySelector("p:not(.from)")) target.scrollIntoView({ block: "center" });
+  else window.scrollTo(0, 0);
 }
 
 function route() {
   const m = location.hash.match(/^#\/article\/(\d+)\/(\d+)$/);
   if (m && engine) openArticle(Number(m[1]), Number(m[2]));
-  else if (lastQuery) { showView("results"); window.scrollTo(0, 0); }
+  else if (lastQuery) showView("results");
   else showView("home");
 }
 
 function hideSug() {
-  $("#sug").style.display = "none";
+  $("#sug").hidden = true;
   sugIndex = -1;
 }
 
 async function suggest() {
   const norm = fold($("#q").value);
   if (norm.length < 3 || !engine) return hideSug();
-  const rows = await engine.q(
-    "SELECT a.title AS title, max(a.inlinks) AS n FROM aliases s JOIN articles a ON a.id = s.article " +
-    "WHERE s.norm >= ? AND s.norm < ? AND s.kind <= 1 GROUP BY a.id ORDER BY n DESC LIMIT 8", [norm, norm + "￿"]);
-  const ul = $("#sug");
-  ul.replaceChildren(...rows.map(r => el("li", { role: "option", "aria-selected": "false",
-    onmousedown: e => { e.preventDefault(); go(r.title); } }, r.title)));
-  ul.style.display = rows.length ? "block" : "none";
+  const rows = await engine.q("SELECT article FROM aliases WHERE norm >= ? AND norm < ? AND kind <= 1 LIMIT 300",
+    [norm, norm + "￿"]);
+  const ids = [...new Set(rows.map(r => r.article))].sort((a, b) => engine.inlinks[b] - engine.inlinks[a]).slice(0, 7);
+  $("#sug").replaceChildren(...ids.map(i => el("li", { role: "option", "aria-selected": "false",
+    onmousedown: e => { e.preventDefault(); go(engine.titles[i]); } }, engine.titles[i])));
+  $("#sug").hidden = !ids.length || document.activeElement !== $("#q");
   sugIndex = -1;
 }
 
@@ -199,24 +231,27 @@ async function warmUp() {
 }
 
 async function loadMeaning() {
-  meaningStatus("Meaning model loading…");
+  meaningState("loading");
+  let settled = false;
   try {
-    await meaning.load(p => meaningStatus(`Meaning model loading… ${Math.round(p * 100)}%`));
-    meaningStatus("Meaning search ready");
+    await meaning.load(p => { if (!settled) meaningState(p < 1 ? `${Math.round(p * 100)}%` : "loading"); });
+    settled = true;
+    meaningState("", true);
     if (lastQuery && mode !== "keywords" && !$("#results").hidden) go(lastQuery);
   } catch (e) {
+    settled = true;
     console.error(e);
-    meaningStatus("Meaning search unavailable: " + e.message);
+    meaningState("unavailable");
     if (mode !== "keywords") setMode("keywords");
   }
 }
 
 async function start() {
-  legend();
-  $("#examples").replaceChildren(...EXAMPLES.map(x => el("button", { type: "button", onclick: () => go(x) }, x)));
+  $("#examples").replaceChildren(...EXAMPLES.map(x => searchLink(x, x)));
   try {
     manifest = await (await fetch(new URL("data/manifest.json", base))).json();
-    $("#snapshot").textContent = manifest.info.zim_date || "2026";
+    const d = new Date(manifest.info.zim_date);
+    if (!isNaN(d)) $("#snapshot").textContent = d.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
     worker = await createDbWorker(
       [{ from: "jsonconfig", configUrl: new URL("data/index/config.json", base).href }],
       new URL("vendor/sql.js-httpvfs/sqlite.worker.js", base).href,
@@ -231,15 +266,15 @@ async function start() {
     window.wiki = { engine, worker, meaning };
   } catch (e) {
     console.error(e);
-    setStatus("Could not load the index: " + e.message);
+    $("#q").placeholder = "The index could not be loaded";
+    $("#status").textContent = e.message;
     return;
   }
-  $("#q").disabled = false;
-  $("#go").disabled = false;
-  const { articles, passages } = manifest.info;
-  setStatus(`${articles.toLocaleString()} articles, ${passages.toLocaleString()} passages · nothing downloaded until you search`);
-  $("#q").focus();
-  meaningStatus("Meaning model loads after your first search");
+  const q = $("#q");
+  q.disabled = false;
+  q.placeholder = `Search ${manifest.info.articles.toLocaleString("en-US")} articles`;
+  if (document.body.classList.contains("is-home")) q.focus();
+  meaningState("after first search");
   warmUp().catch(e => console.warn("warm-up", e)).finally(() => setTimeout(startMeaning, 4000));
   const params = new URLSearchParams(location.search);
   if (params.get("mode")) setMode(params.get("mode"));
@@ -250,7 +285,7 @@ async function start() {
 $("#q").addEventListener("input", () => { clearTimeout(sugTimer); sugTimer = setTimeout(suggest, 150); });
 $("#q").addEventListener("keydown", e => {
   const items = [...document.querySelectorAll("#sug li")];
-  if (!items.length || $("#sug").style.display === "none") return;
+  if (!items.length || $("#sug").hidden) return;
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
     sugIndex = (sugIndex + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
@@ -263,12 +298,15 @@ $("#q").addEventListener("keydown", e => {
 $("#q").addEventListener("blur", () => setTimeout(hideSug, 100));
 $("#f").addEventListener("submit", e => {
   e.preventDefault();
-  if (location.hash) history.pushState(null, "", location.pathname + location.search);
   go($("#q").value);
 });
-document.querySelectorAll(".modes button").forEach(b => b.addEventListener("click", () => {
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
   setMode(b.dataset.mode);
   if (lastQuery) go(lastQuery);
 }));
 window.addEventListener("hashchange", route);
+window.addEventListener("popstate", () => {
+  const q = new URLSearchParams(location.search).get("q");
+  if (!location.hash && q && q !== lastQuery) go(q);
+});
 start();

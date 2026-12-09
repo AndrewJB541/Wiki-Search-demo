@@ -4,17 +4,17 @@ The text this demo searches comes from the **English Wikipedia** (snapshot of 25
 `wikipedia_en_all_maxi_2026-08` archive). Wikipedia text is available under the
 [Creative Commons Attribution-ShareAlike 4.0 licence](https://creativecommons.org/licenses/by-sa/4.0/).
 
-**Attribution.** Every result links to its article on Wikipedia, where the full list of authors is in the
+Attribution: every result links to its article on Wikipedia, where the full list of authors is in the
 article's history.
 
-**Changes made.**
+Changes made:
 - The article HTML was converted to plain text.
 - References, navigation boxes, image captions, hatnotes and maintenance notices were removed.
 - Infobox fields were turned into short "Label: value." sentences.
 - The text was split into passages of about 160 words.
 - Only the opening passages of the most-linked articles are included.
 
-**Licence of the derived files.** The files published under `data/` are derived from that text and are shared
+Licence of the derived files: the files published under `data/` are derived from that text and are shared
 under the same licence, CC BY-SA 4.0:
 - the keyword index (`index/`)
 - the compressed passages (`text/`, `text.idx`)

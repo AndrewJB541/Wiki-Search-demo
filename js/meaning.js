@@ -23,10 +23,19 @@ export class Meaning {
     this.dim = dim;
     this.scale = Float32Array.from(lo, (l, d) => (hi[d] - l) / 255);
     this.offset = Float32Array.from(lo, (l, d) => l + 128 * this.scale[d]);
-    this.extract = await pipeline("feature-extraction", this.m.model, {
-      dtype: "q8",
-      progress_callback: e => { if (e.status === "progress" && e.total) onProgress(e.loaded / e.total); },
-    });
+    // only the weights file is big enough for its progress to mean anything
+    const progress = e => {
+      if (e.status === "progress" && e.total && String(e.file).endsWith(".onnx")) onProgress(e.loaded / e.total);
+    };
+    for (let attempt = 1; ; attempt++) {
+      try {
+        this.extract = await pipeline("feature-extraction", this.m.model, { dtype: "q8", progress_callback: progress });
+        break;
+      } catch (e) {
+        if (attempt >= 3) throw e;
+        await new Promise(r => setTimeout(r, 1500 * attempt));
+      }
+    }
     this.ready = true;
   }
 
